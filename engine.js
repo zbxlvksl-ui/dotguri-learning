@@ -1,0 +1,245 @@
+const Study = (() => {
+  const config = {
+    en: {total:20, fresh:12, review:4, weak:4, level:2},
+    ja: {total:15, fresh:9, review:3, weak:3, level:1},
+    intervals:[1,3,7,14,30,60], attempts:3, hints:[1,0.5], typoLength:5,
+    // 한 글자 차이라도 실제 단어인 경우에는 오타로 단정하지 않는다.
+    otherWords:['ran','rain','run','worth','worse','north','forth','mouth','earth',
+      'rule','put','out','of','rules','wait','weight','word','world','work','works','track','trick']
+  };
+  const words = new Map(Lessons.words.map(w => [w.sense,w]));
+  const examples = new Map(Lessons.words.flatMap(w => w.examples.map(e => [e.id,e])));
+  const fresh = () => ({memory:{}, found:{}, history:[], active:null});
+  const initial = () => ({version:1, en:fresh(), ja:fresh(), focus:true});
+  const day = (date = new Date()) => new Date(date.getTime() + 9*3600000).toISOString().slice(0,10);
+  function later(today,n) {
+    const d = new Date(today+'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate()+n);
+    return d.toISOString().slice(0,10);
+  }
+  const item = q => ({w:words.get(q.sense), e:examples.get(q.example)});
+  function normalize(s, lang) {
+    const v = s.normalize('NFKC').trim().replace(/\s+/gu,' ');
+    if (lang === 'ko') return v.replace(/ /g,'');
+    if (lang === 'en') return v.toLowerCase().replace(/[‘’ʼ]/gu,"'");
+    return v;
+  }
+  // 오타 기회는 긴 영어 표현의 한 글자 탈자·삽입·인접 전도만. 짧은 단어의 교체는 제외.
+  function slip(a,b) {
+    if (Math.min(a.length,b.length)<config.typoLength || Math.abs(a.length-b.length)>1) return false;
+    if (a.length<b.length) return slip(b,a);
+    let i=0;
+    while (i < b.length && a[i]===b[i]) i++;
+    if (a.length>b.length) return a.slice(i+1)===b.slice(i);
+    return a[i]===b[i+1] && a[i+1]===b[i] && a.slice(i+2)===b.slice(i+2);
+  }
+  function meanings(w,e) {
+    const list=e.meanings;
+    return Array.isArray(list) && list.length && list.every(v=>typeof v==='string' && v.trim())
+      ?list:w.meanings;
+  }
+  // 한 글자 차이로 오타 면제를 받을 수 있는 규칙 활용을 구 단위에서도 구분한다.
+  function endingChange(target,input) {
+    const a=target.split(' '), b=input.split(' ');
+    if (a.length!==b.length) return false;
+    const i=a.findIndex((word,j)=>word!==b[j]);
+    if (i<0 || a.slice(i+1).join(' ')!==b.slice(i+1).join(' ')) return false;
+    const [short,long]=a[i].length<b[i].length?[a[i],b[i]]:[b[i],a[i]];
+    return long===short+'s' || (short.endsWith('e') && long===short+'d');
+  }
+  function judge(q, raw) {
+    const {w,e}=item(q);
+    const meaning=q.type==='meaning';
+    const lang=meaning?'ko':w.lang;
+    const n=s=>normalize(s,lang);
+    const input=n(raw);
+    if (!input) return {kind:'empty',message:'답을 입력해 주세요.'};
+    const targets=meaning?meanings(w,e):e.targets;
+    if (targets.some(a=>n(a)===input)) return {kind:'target',message:e.note};
+    if (!meaning) {
+      const find = table => Object.entries(table).find(([k])=>n(k)===input)?.[1];
+      const alt=find(e.alternatives);
+      if (alt) return {kind:'alternative',message:alt};
+      const error=find(e.errors);
+      if (error) return {kind:'wrong',message:error};
+      if (lang==='ja' && [w.base,w.reading,...w.examples.flatMap(ex=>ex.targets)].includes(input))
+        return {kind:'form',message:'단어는 맞아요. 문장에 맞는 활용형으로 바꿔 보세요.'};
+      if (lang==='en' && targets.some(t=>endingChange(n(t),input)))
+        return {kind:'form',message:'문장에 맞는 어미를 확인해 보세요.'};
+      if (lang==='en' && !q.corrected && !config.otherWords.includes(input) &&
+          !wordsByForm.has(input) && targets.some(t=>slip(n(t),input) && safeEdit(n(t),input)))
+        return {kind:'typo',message:'철자를 한 번 확인해 보세요. 이번에는 기회를 차감하지 않아요.'};
+    }
+    return {kind:'wrong',message:meaning?'이 문장에서 쓰인 뜻을 다시 적어 보세요.':'문맥에 맞는 표현을 다시 떠올려 보세요.'};
+  }
+  const wordsByForm = new Set(Lessons.words.flatMap(w=>[w.base,...w.examples.flatMap(e=>e.targets)]).map(x=>normalize(x,'en')));
+  function safeEdit(target,input) {
+    const a=target.split(' '), b=input.split(' ');
+    return a.length===b.length && b.every((v,i)=>v===a[i] ||
+      (Math.min(a[i].length,v.length)>=config.typoLength && !config.otherWords.includes(v)));
+  }
+  function hint(q) {
+    const {w,e}=item(q);
+    const answer=q.type==='meaning'?meanings(w,e)[0]:e.targets[0];
+    const chars=Array.from(answer);
+    if(chars.length<=2) return w.pos+' · '+e.hint;
+    const step=config.hints[q.help-1];
+    const count=Math.min(chars.length-1,step===1?1:Math.ceil(step*chars.length));
+    return chars.map((c,i)=>i<count || c===' '?c:'·').join(' ')+'  '+(q.help>1?e.hint:'');
+  }
+  const weak = m => m.outcomes.filter(x=>!x).length>=2;
+  const usable=e=>e.status==='pilot' || e.status==='published';
+  const eligible=lang=>Lessons.words.filter(w=>w.lang===lang && w.examples.some(e=>usable(e) && (e.level ?? w.level)<=w.level));
+  const goal=lang=>Math.min(config[lang].total,eligible(lang).length);
+  const sessions=s=>[...s.history,...(s.paused || []),...(s.active?[s.active]:[])];
+  // 전날과 오늘 세션을 번갈아 푼 경우에도 실제 풀이 순서를 유지한다.
+  const rows=s=>sessions(s).flatMap(h=>h.results).sort((a,b)=>
+    a.day.localeCompare(b.day) || (a.at ?? 0)-(b.at ?? 0) || (a.sequence ?? 0)-(b.sequence ?? 0));
+  function plan(s,lang,today,extra=false) {
+    const rule=config[lang];
+    const pool=eligible(lang);
+    const size=Math.min(pool.length,rule.total);
+    if (!size) return [];
+    const types=Array.from({length:size},(_,i)=>(i+1)%5===0?'meaning':'blank');
+    const last=s.history.at(-1);
+    const level=rule.level+(last != null && last.results.filter(r=>r.first===true && !r.pending).length>=last.results.length*.8?1:0);
+    const mem=w=>s.memory[w.sense];
+    const due=pool.filter(w=>mem(w) && mem(w).due<=today).sort((a,b)=>
+      mem(a).due.localeCompare(mem(b).due) || Number(mem(b).priority)-Number(mem(a).priority));
+    const unseen=pool.filter(w=>!mem(w)).sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level));
+    const hard=due.filter(w=>weak(mem(w))), review=due.filter(w=>!weak(mem(w)));
+    const picked=new Set();
+    function take(list,count) {
+      for (const w of list) {
+        if (picked.size>=size || count<=0) break;
+        if (!picked.has(w)) {picked.add(w); count--;}
+      }
+    }
+    // 세 묶음의 목표를 먼저 확보한 뒤 빈자리만 밀린 복습과 신규로 보충한다.
+    take(hard,rule.weak); take(review,rule.review); take(unseen,rule.fresh);
+    take(due,size); take(unseen,size);
+    // 검수 세트가 작아 예정 복습이 부족한 경우, 이미 본 항목 중 오래된 것부터 연습.
+    take(pool.filter(mem).sort((a,b)=>mem(a).due.localeCompare(mem(b).due)),size);
+    // 마지막 한 자리에 직전 뜻 문항이 강제로 남지 않도록 뜻 슬롯을 먼저 채운다.
+    const candidates=[...picked].reverse().sort((a,b)=>
+      Number(mem(a)?.type==='meaning' || !!mem(a)?.priority) -
+      Number(mem(b)?.type==='meaning' || !!mem(b)?.priority));
+    const meaningCount=types.filter(t=>t==='meaning').length;
+    const recognition=new Set(candidates.slice(0,meaningCount));
+    const queue={meaning:[...recognition],blank:[...picked].filter(w=>!recognition.has(w))};
+    const seen=lastSeen(s);
+    return types.map(type=>makeQuestion(queue[type].shift(),type,Math.max(rule.level,level),seen));
+  }
+  // 해설을 마친 예문만 사용 이력에 포함한다. 미사용 → 마지막으로 본 지 오래된 순.
+  const lastSeen=s=>new Map(rows(s).map((r,i)=>[r.example,i]));
+  function makeQuestion(w,type,level,seen) {
+    const available=w.examples.filter(e=>usable(e) && (e.level ?? w.level)<=Math.max(w.level,level));
+    const ex=available.sort((a,b)=>(seen.get(a.id) ?? -1)-(seen.get(b.id) ?? -1))[0];
+    return {sense:w.sense,example:ex.id,type,raw:'',tries:[],help:0,corrected:false,feedback:''};
+  }
+  const practice=(s,w)=>makeQuestion(w,'blank',w.level,lastSeen(s));
+  function start(s,lang,today,extra=false,word=null) {
+    if (s.active) return s.active;
+    const questions=word?[practice(s,word)]:plan(s,lang,today,extra);
+    if (!questions.length) return null;
+    s.active={start:today,extra,questions,index:0,results:[],ms:0};
+    return s.active;
+  }
+  const current=s=>s.active.questions[s.active.index];
+  function giveHint(q) {
+    if (!q.result) q.help=Math.min(config.hints.length,q.help+1);
+  }
+  function schedule(prev,r) {
+    const m=prev || {stage:0,outcomes:[],recall:0,recognition:0,help:0};
+    const next={...m,example:r.example,type:r.type,last:r.day};
+    if (r.pending) return {...next,due:m.due || later(r.day,1)};
+    next.help+=Number(r.help);
+    next.outcomes=[...m.outcomes,r.ok].slice(-3);
+    next.priority=!r.ok || (m.priority && r.type==='meaning');
+    let days=1;
+    if (r.clean) {
+      const field=r.type==='blank'?'recall':'recognition';
+      next[field]++;
+      if (r.type==='blank') {
+        if (m.raised!==r.day) {
+          next.stage=Math.min(config.intervals.length,m.stage+1);
+          next.raised=r.day;
+        }
+        days=config.intervals[Math.max(0,next.stage-1)];
+      }
+    } else if (!r.ok) next.stage=Math.max(0,m.stage-1);
+    next.due=later(r.day,days);
+    return next;
+  }
+  function answer(s,raw,today,action='submit',at=Date.now()) {
+    const session=s.active, q=current(s);
+    if (q.result) return 'saved';
+    q.raw=raw;
+    const skip=action==='skip', pending=action==='review';
+    const verdict=skip?{kind:'skip',message:item(q).e.note}:pending?
+      {kind:'pending',message:'검토 전까지 정답률과 기억 단계에 반영하지 않아요.'}:judge(q,raw);
+    q.feedback=verdict.message;
+    if (verdict.kind==='empty') return 'empty';
+    if (verdict.kind==='typo') {q.corrected=true; return 'typo';}
+    const ok=['target','alternative'].includes(verdict.kind);
+    const helped=q.help>0;
+    if (!pending) q.tries.push({raw,kind:verdict.kind});
+    if (!ok && !pending && !skip && q.tries.length<config.attempts) {
+      q.lastWrong=raw;
+      q.help=Math.min(config.hints.length,Math.max(q.help,q.tries.length));
+      return 'retry';
+    }
+    const w=item(q).w;
+    const r={day:today,at,sense:q.sense,example:q.example,type:q.type,kind:verdict.kind,
+      first:['target','alternative'].includes(q.tries[0]?.kind),ok,help:helped,
+      clean:verdict.kind==='target' && !helped && q.tries.length===1,
+      retries:Math.max(0,q.tries.length-1-Number(skip)),newWord:!s.found[w.id],pending};
+    r.sequence=s.sequence=(s.sequence || 0)+1;
+    q.result=r;
+    q.previous=s.memory[q.sense];
+    s.found[w.id] ??= today;
+    s.memory[q.sense]=schedule(q.previous,r);
+    session.results.push(r);
+    if (pending) r.candidate=q.lastWrong || raw;
+    return 'explain';
+  }
+  function flag(s) {
+    const q=current(s);
+    if (!q.lastWrong || !q.result || q.result.pending) return;
+    const r=q.result;
+    r.pending=true;
+    r.candidate=q.lastWrong;
+    // JSON 복원 후에는 문항 해설과 결과 배열이 동일 객체가 아니다.
+    s.active.results[s.active.index]=r;
+    const same=rows(s).filter(x=>x.sense===q.sense);
+    s.memory[q.sense]=same.slice(same.indexOf(r)).reduce(schedule,q.previous);
+  }
+  function advance(s,today) {
+    const a=s.active;
+    if (!a || !current(s).result) return false;
+    if (a.index+1<a.questions.length) {a.index++; return false;}
+    s.history.push({plan:a.plan,start:a.start,day:today,goal:a.goal,extra:a.extra,results:a.results,ms:a.ms,awards:a.awards || []});
+    s.active=null;
+    return true;
+  }
+  function stats(results) {
+    const valid=results.filter(r=>!r.pending);
+    const retried=valid.filter(r=>r.retries);
+    return {count:valid.length,first:valid.filter(r=>r.first).length,
+      helped:valid.filter(r=>r.help).length, retried:retried.length,
+      recovered:retried.filter(r=>r.ok).length, pending:results.length-valid.length,
+      retries:valid.reduce((n,r)=>n+r.retries,0)};
+  }
+  function validProgress(s,lang) {
+    if (!s || !Array.isArray(s.history) || !s.memory || !s.found) return false;
+    const valid=q=>words.get(q.sense)?.lang===lang && examples.get(q.example)?.sense===q.sense;
+    if (!Object.keys(s.memory).every(id=>words.get(id)?.lang===lang) ||
+        !s.history.every(h=>Array.isArray(h.results) && h.results.every(valid))) return false;
+    const a=s.active;
+    if (!a) return true;
+    return Number.isInteger(a.index) && a.index>=0 && !!a.questions[a.index] &&
+      a.questions.every(q=>valid(q) && Array.isArray(q.tries) && typeof q.raw==='string') &&
+      a.results.length===a.index+Number(!!a.questions[a.index].result) && a.results.every(valid);
+  }
+  return {meanings,sessions,eligible,practice,goal,rows,validProgress,config,words,examples,initial,day,later,item,normalize,judge,hint,plan,start,current,giveHint,schedule,answer,flag,advance,stats,weak};
+})();

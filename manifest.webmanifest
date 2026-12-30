@@ -1,0 +1,11 @@
+{
+  "name": "돝구리 어학 · 밤의 공부방",
+  "short_name": "돝구리 어학",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#12172c",
+  "background_color": "#12172c",
+  "icons": [{"src":"dot_laptop.png","sizes":"416x416","type":"image/png"}]
+}
