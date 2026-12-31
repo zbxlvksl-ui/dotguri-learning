@@ -82,7 +82,21 @@ const Study = (() => {
     const {w,e}=item(q);
     const answer=q.type==='meaning'?meanings(w,e)[0]:e.targets[0];
     const chars=Array.from(answer);
-    if(chars.length<=2) return w.pos+' · '+e.hint;
+    if (chars.length<=2) {
+      const meaning=q.type==='meaning', lang=meaning?'ko':w.lang;
+      const compact=text=>normalize(text,lang).replace(/\s/gu,'');
+      const accepted=(meaning?meanings(w,e):[...e.targets,...Object.keys(e.alternatives || {})]).map(compact);
+      const safe=text=>!accepted.some(a=>compact(text).includes(a));
+      const length=chars.length+'글자';
+      const first=[w.pos+' · '+length,length].find(safe) || '□'.repeat(chars.length);
+      if (q.help<2) return first;
+      const script=/[가-힣]/u.test(answer)?'한글':/[一-龯]/u.test(answer)?'한자 포함':
+        /[ぁ-ん]/u.test(answer)?'히라가나 포함':/[ァ-ン]/u.test(answer)?'가타카나 포함':'영문';
+      for (const clue of [e.hint,script]) {
+        if (clue && safe(first+' · '+clue)) return first+' · '+clue;
+      }
+      return first+' · '+'○'.repeat(chars.length);
+    }
     const step=config.hints[q.help-1];
     const count=Math.min(chars.length-1,step===1?1:Math.ceil(step*chars.length));
     return chars.map((c,i)=>i<count || c===' '?c:'·').join(' ')+'  '+(q.help>1?e.hint:'');
