@@ -165,7 +165,25 @@ function submit(action) {
   else { feedback(question()); focusAnswer(); resume(); }
 }
 app.addEventListener('compositionstart',()=>{composing=true;});
-app.addEventListener('compositionend',()=>{composing=false; compositionEnd=performance.now();});
+app.addEventListener('compositionend',e=>{
+  composing=false;
+  compositionEnd=performance.now();
+  if (e.target.id==='answer') typingEffect(e);
+});
+function typingEffect({target:input,data}) {
+  if (!data?.trim() || state.still || !matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  const text=input.value.slice(0,input.selectionEnd);
+  const measure=document.createElement('canvas').getContext('2d');
+  measure.font=getComputedStyle(input).font;
+  const x=measure.measureText(text).width-input.scrollLeft;
+  const spark=document.createElement('span');
+  spark.className='typing-spark';
+  spark.setAttribute('aria-hidden','true');
+  spark.style.left=input.offsetLeft+Math.max(0,Math.min(x,input.clientWidth))+'px';
+  spark.addEventListener('animationend',()=>spark.remove(),{once:true});
+  spark.addEventListener('animationcancel',()=>spark.remove(),{once:true});
+  input.after(spark);
+}
 app.addEventListener('change',e=>{
   if (['motion','focus'].includes(e.target.id)) {
     if (e.target.id==='motion') {
@@ -186,6 +204,7 @@ app.addEventListener('change',e=>{
 app.addEventListener('input',e=>{
   if (e.target.id==='search') filterWords(e.target.value);
   if (e.target.id==='answer') {
+    if (!composing && !e.isComposing && e.inputType==='insertText') typingEffect(e);
     question().raw=e.target.value;
     save();
   }

@@ -91,9 +91,29 @@ h2{font-size:20px}
 .context{font-size:19px;line-height:1.55;font-weight:550;letter-spacing:-.04em}
 .sentence{font-size:clamp(27px,8.25vw,38px);letter-spacing:-.04em;font-weight:750;word-break:normal;line-height:1.48;margin:16px 0}
 .sentence:lang(ja){letter-spacing:0;line-break:strict;font-size:clamp(25px,7.45vw,35px)}
-.blank{display:inline-block;vertical-align:baseline;min-width:3.35em;height:1.08em;border-bottom:3px solid var(--tone);border-radius:8px 8px 1px 1px;background:var(--tint);transform:translateY(3px)}
+.blank{display:inline-block;vertical-align:baseline;width:1.05em;max-width:100%;height:1.08em;border-bottom:3px solid var(--tone);border-radius:8px 8px 1px 1px;background:var(--tint);transform:translateY(3px)}
+.blank.size-2{width:1.55em}
+.blank.size-3{width:2.15em}
+.blank.size-4{width:2.85em}
+.blank.size-5{width:3.45em}
+.blank.size-6{width:4.1em}
 .sentence.ja .blank{margin-inline:4px}
-.field{display:flex;gap:8px;align-items:center;min-height:62px;border:1.5px solid var(--tone);padding:0 17px;border-radius:15px;background:var(--bg)}
+.sentence.ja .size-2{width:1.85em}
+.sentence.ja .size-3{width:2.6em}
+.sentence.ja .size-4{width:3.35em}
+.sentence.ja .size-5{width:4.1em}
+.sentence.ja .size-6{width:4.85em}
+.phrase-blanks{display:inline-flex;vertical-align:baseline;gap:.2em;max-width:100%;flex-wrap:wrap}
+.typing-spark{position:absolute;top:50%;width:36px;height:36px;pointer-events:none;
+background:radial-gradient(circle at 50% 12%,var(--tone) 1.5px,transparent 2px),
+radial-gradient(circle at 85% 34%,#ffd280 2px,transparent 2.5px),
+radial-gradient(circle at 18% 32%,var(--tone) 1.5px,transparent 2px),
+radial-gradient(circle at 68% 80%,var(--tone) 1px,transparent 1.5px)}
+@keyframes typing-spark{
+from{opacity:1;transform:translate(-50%,-50%) scale(.45)}
+to{opacity:0;transform:translate(-50%,-65%) scale(1.25)}
+}
+.field{position:relative;display:flex;gap:8px;align-items:center;min-height:62px;border:1.5px solid var(--tone);padding:0 17px;border-radius:15px;background:var(--bg)}
 .field:focus-within{box-shadow:0 0 0 4px var(--tint)}
 input{width:100%;font-size:20px;font-weight:550;line-height:1.5;outline:0;caret-color:var(--tone);border-radius:0;letter-spacing:0}
 input::placeholder{font-size:17px;color:var(--soft);font-weight:450;letter-spacing:-.04em}
@@ -195,6 +215,7 @@ mark,.accent,.link,.eyebrow{color:var(--tone);background:none}
 @keyframes stamp{from{opacity:0;transform:scale(1.65) rotate(16deg)}}
 @keyframes collect{from{opacity:0;transform:translateY(-32px) scale(.65)}}
 @media(prefers-reduced-motion:no-preference){
+body:not(.still) .typing-spark{animation:typing-spark .28s ease-out}
 body:not(.still) :is(.reunion,.fresh,.reveal){animation:arrive .45s ease-out}
 body:not(.still) .award:not(.earned) .medal{animation:stamp .5s ease-out}
 body:not(.still) .award:not(.earned) img{animation:collect .6s ease-out}

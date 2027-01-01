@@ -66,8 +66,19 @@ function home(){
  ${startButton(other,`<span><b class="miniFlag">${other==='ja'?'あ':'A'}</b>${label(other)}</span><span><small>${p.now[other]} / ${p.target[other]}문항</small>${icon('right')}</span>`,'actionTwo')+previous(other)+last(other)}
  ${course}${pick()||'<div class="row small"><span>'+formatted+'</span><span>'+languages.filter(p.complete).length+' / 2 완료</span></div>'}</div></main>${nav()}`
 }
+function blanks(target,lang){
+ const parts=target.trim().split(/\s+/u)
+ const lines=parts.map(word=>{
+   const letters=[...word].filter(c=>/\p{L}/u.test(c)).length
+   const size=Math.min(6,lang==='ja'?letters:Math.ceil(letters/2))
+   return `<span class="blank size-${size}" role="img" aria-label="빈칸"></span>`
+ }).join('')
+ return parts.length===1?lines:`<span class="phrase-blanks">${lines}</span>`
+}
 function sentence(e,show=true){
- return e.sentence.slice(0,e.start)+(show?`<mark>${e.targets[0]}</mark>`:'<span class="blank" aria-label="빈칸"></span>')+e.sentence.slice(e.end)
+ const target=e.targets[0]
+ const answer=show?`<mark>${target}</mark>`:blanks(target,e.sense.slice(0,2))
+ return e.sentence.slice(0,e.start)+answer+e.sentence.slice(e.end)
 }
 function play(){
  const a=active(),q=question(),{w,e}=Study.item(q),r=q.result,meaning=q.type==='meaning',total=a.questions.length
