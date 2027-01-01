@@ -51,7 +51,7 @@ function home(){
 
  const p=daily(),done=p.score===100,l=(p.complete('en')&&!done || !p.target.en && p.target.ja)?'ja':'en',other=l==='en'?'ja':'en'
  const label=k=>!p.target[k]&&!current(k)?names[k]+' 준비된 문제가 없어요':names[k]+' '+(current(k)?(current(k).extra?'추가 학습 이어서':'이어서 풀기'):p.complete(k)?'추가 학습':previous(k)?'오늘 새로 시작':'시작하기')
- const course=Lessons.hasCourse && !demo?btn('course',Lessons.course?'기존 학습으로 돌아가기':'영어·일본어 각 '+Lessons.courseSize+'개 시범 학습'+icon('right'),'actionTwo'):''
+ const course=Lessons.hasCourse && !demo?btn('course',Lessons.course?'기존 10개 과정 열기':'영어·일본어 각 '+Lessons.courseSize+'개 시범 학습'+icon('right'),'actionTwo'):''
  const startButton=(k,text,cls)=>btn(start(k),text,cls).replace('<button',!p.target[k]&&!current(k)?'<button disabled':'<button');
  const last=k=>state[k].history.at(-1)?.day===date?btn('finish:'+k,names[k]+' 최근 결과 보기'+icon('right'),'history'):''
   const rays=Array.from({length:40},(_,i)=>`<path transform="rotate(${-140+i*280/39} 120 120)" d="M120 12v${i%5?8:12}" opacity="${i<Math.round(p.score*.4)?1:.26}" stroke="${i<Math.round(p.score*.4)?'#94f2d5':'#bac4f7'}" stroke-width="4" stroke-linecap="round"/>`).join('');

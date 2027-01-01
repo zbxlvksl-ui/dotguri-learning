@@ -224,7 +224,7 @@ document.addEventListener('click',e=>{
     case 'course':
       pause();
       save();
-      location.assign(location.pathname+(Lessons.course?'':'?course='+Lessons.courseSize));
+      location.assign(location.pathname+'?course='+(Lessons.course?10:Lessons.courseSize));
       break;
     case 'settings': route('settings'); break;
     case 'close':

@@ -1,4 +1,4 @@
-const cacheName='dotguri-learning-pilot-1-course-1000-shell-8';
+const cacheName='dotguri-learning-pilot-1-course-1000-shell-9';
 const shell=['./','index.html','manifest.webmanifest','style.css','app.js','views.js',
   'content.js','engine.js','progress.js','sample.js','events.js','repository.js',
   'local.js','connected.js','devices.js',...['cheer','memo','drawer','laptop'].map(k=>'dot_'+k+'.png')];
