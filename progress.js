@@ -139,7 +139,7 @@ const Progress = (() => {
     }
   }
   // 화면을 통하지 않는 합성 계정과 실제 앱에 동일한 세션 규칙을 적용한다.
-  function selectSession(state,l,date,index) {
+  function selectSession(state,l,date,index,owner) {
     const s=state[l], paused=s.paused ??= [];
     const i=index ?? paused.findIndex(a=>a.start===date);
     if (index==null && s.active?.start===date) return s.active;
@@ -147,9 +147,9 @@ const Progress = (() => {
     const next=i<0?null:paused.splice(i,1)[0];
     if (s.active) paused.push(s.active);
     s.active=next;
-    return next || begin(state,l,date);
+    return next || begin(state,l,date,null,owner);
   }
-  function begin(state,l,date,sense) {
+  function begin(state,l,date,sense,owner) {
     const s=state[l];
     if (sense) {
       const w=Study.words.get(sense);
@@ -158,7 +158,7 @@ const Progress = (() => {
     }
     if (s.active) return s.active;
     const p=daily(state,date);
-    const a=Study.start(s,l,date,p.complete(l));
+    const a=Study.start(s,l,date,p.complete(l),null,owner);
     if (a && !a.extra) {
       // 시작일이 없는 이전 기록은 기존 날짜별 잔여 목표를 유지한다.
       a.goal=p.target[l];

@@ -114,7 +114,19 @@ const Study = (() => {
   // 전날과 오늘 세션을 번갈아 푼 경우에도 실제 풀이 순서를 유지한다.
   const rows=s=>sessions(s).flatMap(h=>h.results).sort((a,b)=>
     a.day.localeCompare(b.day) || (a.at ?? 0)-(b.at ?? 0) || (a.sequence ?? 0)-(b.sequence ?? 0));
-  function plan(s,lang,today,extra=false) {
+  // 연결된 두 기기가 첫 계획을 받기 전에 동시에 시작해도 같은 순서로 뽑는다.
+  function dailyRandom(owner,lang,today) {
+    let seed=2166136261;
+    for (const c of [owner,Lessons.version,lang,today].join('|'))
+      seed=Math.imul(seed^c.charCodeAt(0),16777619);
+    return ()=>{
+      seed=(seed+0x6D2B79F5)|0;
+      let t=Math.imul(seed^(seed>>>15),seed|1);
+      t^=t+Math.imul(t^(t>>>7),t|61);
+      return ((t^(t>>>14))>>>0)/4294967296;
+    };
+  }
+  function plan(s,lang,today,extra=false,owner) {
     const rule=config[lang];
     const pool=eligible(lang);
     const size=Math.min(pool.length,rule.total);
@@ -125,7 +137,14 @@ const Study = (() => {
     const mem=w=>s.memory[w.sense];
     const due=pool.filter(w=>mem(w) && mem(w).due<=today).sort((a,b)=>
       mem(a).due.localeCompare(mem(b).due) || Number(mem(b).priority)-Number(mem(a).priority));
-    const unseen=pool.filter(w=>!mem(w)).sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level));
+    const unseen=pool.filter(w=>!mem(w));
+    const random=owner && !extra?dailyRandom(owner,lang,today):Math.random;
+    for (let i=unseen.length-1;i>0;i--) {
+      const j=Math.floor(random()*(i+1));
+      [unseen[i],unseen[j]]=[unseen[j],unseen[i]];
+    }
+    // 안정 정렬로 목표 난이도부터 채우고, 거리가 같은 후보끼리만 섞인 순서를 유지한다.
+    unseen.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level));
     const hard=due.filter(w=>weak(mem(w))), review=due.filter(w=>!weak(mem(w)));
     const picked=new Set();
     function take(list,count) {
@@ -157,9 +176,9 @@ const Study = (() => {
     return {sense:w.sense,example:ex.id,type,raw:'',tries:[],help:0,corrected:false,feedback:''};
   }
   const practice=(s,w)=>makeQuestion(w,'blank',w.level,lastSeen(s));
-  function start(s,lang,today,extra=false,word=null) {
+  function start(s,lang,today,extra=false,word=null,owner) {
     if (s.active) return s.active;
-    const questions=word?[practice(s,word)]:plan(s,lang,today,extra);
+    const questions=word?[practice(s,word)]:plan(s,lang,today,extra,owner);
     if (!questions.length) return null;
     s.active={start:today,extra,questions,index:0,results:[],ms:0};
     return s.active;

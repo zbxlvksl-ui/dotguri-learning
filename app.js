@@ -233,9 +233,10 @@ document.addEventListener('click',e=>{
       break;
     case 'resume': case 'today': case 'start': case 'practice': {
       const at=Date.now(), date=LearningEvents.day(at);
+      const owner=link?.device?.owner;
       const a=action==='today' || action==='resume'?
-        Progress.selectSession(state,l,date,button.dataset.index):
-        Progress.begin(state,l,date,action==='practice'?button.dataset.sense:null);
+        Progress.selectSession(state,l,date,button.dataset.index,owner):
+        Progress.begin(state,l,date,action==='practice'?button.dataset.sense:null,owner);
       if (a) {
         if (!locked) LearningEvents.attach(a,l,at);
         route('play',l);

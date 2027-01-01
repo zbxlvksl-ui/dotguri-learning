@@ -60,7 +60,7 @@ const LearningRepository = (() => {
         const at=clock(), date=day(at), view=project(data.events,date);
         const existing=view.sessions.get(key(date,lang));
         if (!extra && existing) return existing.plan.id;
-        const questions=Study.plan(view.state[lang],lang,date,extra).map(question);
+        const questions=Study.plan(view.state[lang],lang,date,extra,owner).map(question);
         const id=uuid();
         append(data,{kind:'plan',id,at,lang,version:Lessons.version,extra,questions});
         return id;
