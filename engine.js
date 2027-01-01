@@ -80,13 +80,14 @@ const Study = (() => {
   }
   function hint(q) {
     const {w,e}=item(q);
-    const answer=q.type==='meaning'?meanings(w,e)[0]:e.targets[0];
+    const meaning=q.type==='meaning', lang=meaning?'ko':w.lang;
+    const answers=meaning?meanings(w,e):[...e.targets,...Object.keys(e.alternatives || {})];
+    const answer=answers[0];
+    const compact=text=>normalize(text,lang).replace(/\s/gu,'');
+    const accepted=answers.map(compact);
+    const safe=text=>!accepted.some(a=>compact(text).includes(a));
     const chars=Array.from(answer);
     if (chars.length<=2) {
-      const meaning=q.type==='meaning', lang=meaning?'ko':w.lang;
-      const compact=text=>normalize(text,lang).replace(/\s/gu,'');
-      const accepted=(meaning?meanings(w,e):[...e.targets,...Object.keys(e.alternatives || {})]).map(compact);
-      const safe=text=>!accepted.some(a=>compact(text).includes(a));
       const length=chars.length+'글자';
       const first=[w.pos+' · '+length,length].find(safe) || '□'.repeat(chars.length);
       if (q.help<2) return first;
@@ -98,11 +99,15 @@ const Study = (() => {
       return first+' · '+'○'.repeat(chars.length);
     }
     const step=config.hints[q.help-1];
-    const count=Math.min(chars.length-1,step===1?1:Math.ceil(step*chars.length));
-    return chars.map((c,i)=>i<count || c===' '?c:'·').join(' ')+'  '+(q.help>1?e.hint:'');
+    let count=Math.min(chars.length-1,step===1?1:Math.ceil(step*chars.length));
+    // A multi-word target can start with an entire accepted alternative.
+    while (count>0 && !safe(chars.slice(0,count).join(''))) count--;
+    const mask=chars.map((c,i)=>i<count || c===' '?c:'·').join(' ');
+    const clue=q.help>1 && e.hint && safe(e.hint)?e.hint:'';
+    return mask+'  '+clue;
   }
   const weak = m => m.outcomes.filter(x=>!x).length>=2;
-  const usable=e=>e.status==='pilot' || e.status==='published';
+  const usable=e=>e.status==='pilot' || e.status==='published' || (Lessons.course && e.status==='draft');
   const eligible=lang=>Lessons.words.filter(w=>w.lang===lang && w.examples.some(e=>usable(e) && (e.level ?? w.level)<=w.level));
   const goal=lang=>Math.min(config[lang].total,eligible(lang).length);
   const sessions=s=>[...s.history,...(s.paused || []),...(s.active?[s.active]:[])];

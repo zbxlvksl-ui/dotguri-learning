@@ -51,6 +51,7 @@ function home(){
 
  const p=daily(),done=p.score===100,l=(p.complete('en')&&!done || !p.target.en && p.target.ja)?'ja':'en',other=l==='en'?'ja':'en'
  const label=k=>!p.target[k]&&!current(k)?names[k]+' 준비된 문제가 없어요':names[k]+' '+(current(k)?(current(k).extra?'추가 학습 이어서':'이어서 풀기'):p.complete(k)?'추가 학습':previous(k)?'오늘 새로 시작':'시작하기')
+ const course=Lessons.hasCourse && !demo?btn('course',Lessons.course?'기존 학습으로 돌아가기':'영어·일본어 각 '+Lessons.courseSize+'개 시범 학습'+icon('right'),'actionTwo'):''
  const startButton=(k,text,cls)=>btn(start(k),text,cls).replace('<button',!p.target[k]&&!current(k)?'<button disabled':'<button');
  const last=k=>state[k].history.at(-1)?.day===date?btn('finish:'+k,names[k]+' 최근 결과 보기'+icon('right'),'history'):''
   const rays=Array.from({length:40},(_,i)=>`<path transform="rotate(${-140+i*280/39} 120 120)" d="M120 12v${i%5?8:12}" opacity="${i<Math.round(p.score*.4)?1:.26}" stroke="${i<Math.round(p.score*.4)?'#94f2d5':'#bac4f7'}" stroke-width="4" stroke-linecap="round"/>`).join('');
@@ -58,12 +59,12 @@ function home(){
  return `<main class="home">${head()}<div class="stage"><div class="streak">${icon('fire')}${p.streak?p.streak+'일 연속 학습':'오늘의 첫 학습'}</div>
  <div class="orbit">${spark()}<svg class="arc" viewBox="0 0 240 240" aria-hidden="true">${rays}</svg>${art(done?'cheer':'laptop')}</div>
  <div class="dayPoints">오늘 달성도 <b>${p.score}</b><small>/ 100점</small></div></div>
- <div class="focus"><div class="pairTitle"><span>${done?'목표 달성':'오늘의 학습'}</span><small>오늘 발견 ${p.now.found}개</small></div>
+ <div class="focus"><div class="pairTitle"><span>${Lessons.course?Lessons.courseSize+'개 시범 · 이 기기에 저장':done?'목표 달성':'오늘의 학습'}</span><small>오늘 발견 ${p.now.found}개</small></div>
  <h1>${done?'두 언어 모두 마쳤어요':!p.target[l]?'문항을 준비하고 있어요':p.now[l]?names[l]+' '+(p.target[l]-p.now[l])+'문제 남았어요':names[l]+'부터 시작할까요?'}</h1>
  <div class="enProgress"><span>${names[l]}</span><strong>${p.now[l]} / ${p.target[l]}문항</strong></div>${meter(p.now[l],p.target[l])}
  ${startButton(l,label(l)+icon('next'),'mainBtn')+previous(l)+last(l)}
  ${startButton(other,`<span><b class="miniFlag">${other==='ja'?'あ':'A'}</b>${label(other)}</span><span><small>${p.now[other]} / ${p.target[other]}문항</small>${icon('right')}</span>`,'actionTwo')+previous(other)+last(other)}
- ${pick()||'<div class="row small"><span>'+formatted+'</span><span>'+languages.filter(p.complete).length+' / 2 완료</span></div>'}</div></main>${nav()}`
+ ${course}${pick()||'<div class="row small"><span>'+formatted+'</span><span>'+languages.filter(p.complete).length+' / 2 완료</span></div>'}</div></main>${nav()}`
 }
 function sentence(e,show=true){
  return e.sentence.slice(0,e.start)+(show?`<mark>${e.targets[0]}</mark>`:'<span class="blank" aria-label="빈칸"></span>')+e.sentence.slice(e.end)

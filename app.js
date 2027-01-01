@@ -221,6 +221,11 @@ document.addEventListener('click',e=>{
   }
   if (action?.startsWith('device-')) {deviceAction(action,button);return;}
   switch (action) {
+    case 'course':
+      pause();
+      save();
+      location.assign(location.pathname+(Lessons.course?'':'?course=300'));
+      break;
     case 'settings': route('settings'); break;
     case 'close':
       if (origin && history.back) history.back();
@@ -281,7 +286,15 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('pagehide',()=>{pause();save();});
 addEventListener('pageshow',resume);
 addEventListener('storage',e=>{
-  if (![LocalStudy.journal,LocalStudy.legacy].includes(e.key) || !e.newValue || locked || demo) return;
+  if (!ready || locked || demo || !e.newValue) return;
+  if (e.key===journal) {
+    // A reload can deliver the departing document's pagehide write after recovery.
+    try {
+      const incoming=JSON.parse(e.newValue);
+      if (incoming.serial<state.serial ||
+          (incoming.serial===state.serial && incoming.writer===state.writer)) return;
+    } catch { /* An unreadable write must still stop competing saves. */ }
+  } else if (Lessons.course || link?.device || e.key!==LocalStudy.legacy) return;
   locked=true; pause();
   app.inert=true;
   warn('다른 탭에서 학습 기록이 바뀌었어요. 새로고침해서 최근 진도를 불러오세요.');
@@ -307,7 +320,7 @@ else initialize();
 async function initialize() {
   try {
     const endpoint=document.querySelector('meta[name="learning-api"]')?.content;
-    if (endpoint) link=await ConnectedStudy.open(endpoint);
+    if (endpoint && !Lessons.course) link=await ConnectedStudy.open(endpoint);
     if (link?.device) journal=link.journal();
     client=link?.device?link.repository():await LocalStudy.open();
     const stored=await client.restore();
