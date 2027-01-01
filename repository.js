@@ -119,24 +119,53 @@ const LearningRepository = (() => {
       });
     }
     const restore=()=>run(data=>data.snapshot);
+    // 시계 오차나 같은 시각의 ID 순서와 관계없이 참조 대상부터 전송한다.
+    function nextBatch(data) {
+      const pending=new Set(data.pending);
+      const batch=[];
+      // UTF-16 한 단위는 UTF-8에서 최대 3바이트. 요청 외피와 구분자 여유를 남긴다.
+      let remaining=512*1024;
+      for (const kind of ['plan','answer','review']) {
+        for (const e of data.events) {
+          if (e.kind!==kind || !pending.has(e.id)) continue;
+          const size=JSON.stringify(e).length+1;
+          if (size>remaining) {
+            if (!batch.length) throw Error('Learning event too large');
+            return batch;
+          }
+          batch.push(e);
+          remaining-=size;
+          if (batch.length===250) return batch;
+        }
+      }
+      if (pending.size && !batch.length) throw Error('Invalid pending event');
+      return batch;
+    }
     async function sync() {
       if (!exchange) throw Error('Account not connected');
-      const batch=await run(data=>{
-        const ids=new Set(data.pending);
-        return data.events.filter(e=>ids.has(e.id));
-      });
-      const reply=await exchange(batch);
-      return run(data=>{
-        if (reply.owner!==owner) throw Error('Account mismatch');
-        data.events=merge(data.events,reply.events);
-        const ack=new Set(reply.events.map(e=>e.id));
-        data.pending=data.pending.filter(id=>!ack.has(id));
-        if (reply.revision>=data.revision) {
-          data.revision=reply.revision;
-          data.updatedAt=reply.updatedAt;
-        }
-        return data.pending.length;
-      });
+      const initial=await run(data=>({batch:nextBatch(data),count:data.pending.length}));
+      let batch=initial.batch;
+      // 빈 큐도 한 번 조회한다. 작은 큐 전송 중 새로 생긴 기록은 기존 재시도 경로에 둔다.
+      const draining=batch.length<initial.count;
+      for (;;) {
+        if (closed) throw Error('Signed out');
+        const reply=await exchange(batch);
+        const result=await run(data=>{
+          if (reply.owner!==owner) throw Error('Account mismatch');
+          data.events=merge(data.events,reply.events);
+          const ack=new Set(reply.events.map(e=>e.id));
+          data.pending=data.pending.filter(id=>!ack.has(id));
+          if (reply.revision>=data.revision) {
+            data.revision=reply.revision;
+            data.updatedAt=reply.updatedAt;
+          }
+          const pending=data.pending.length;
+          if (!pending || !draining || !batch.every(e=>ack.has(e.id))) return {pending};
+          return {pending,next:nextBatch(data)};
+        });
+        if (!result.next) return result.pending;
+        batch=result.next;
+      }
     }
     function reconnect(target,onError) {
       detach?.();

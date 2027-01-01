@@ -65,7 +65,9 @@ const ConnectedStudy=(()=>{
   }
 
   async function open(endpoint) {
-    const store=await LearningRepository.indexed('dotguri.learning.devices.v1');
+    if (Lessons.course) endpoint=endpoint.replace(/(?:\/learning\/v1)?\/?$/,'/learning/v1/course/');
+    const store=await LearningRepository.indexed(Lessons.course?
+      'dotguri.learning.devices.'+Lessons.version:'dotguri.learning.devices.v1');
     const call=api(endpoint);
     const identity=fn=>store('device:'+endpoint,fn);
     let device=await identity(data=>data.current);
@@ -76,6 +78,12 @@ const ConnectedStudy=(()=>{
       const next=code===null?await call('create'):await call('join',{code});
       if (code===null && snapshot) {
         const clean=Study.initial();
+        if (Lessons.course) {
+          clean.focus=snapshot.focus;
+          clean.still=snapshot.still;
+          clean.picks=snapshot.picks;
+          clean.stamps=snapshot.stamps;
+        }
         for (const lang of ['en','ja']) {
           const s=snapshot[lang];
           clean[lang].history=s.history.filter(h=>h.plan);

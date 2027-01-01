@@ -59,7 +59,7 @@ function home(){
  return `<main class="home">${head()}<div class="stage"><div class="streak">${icon('fire')}${p.streak?p.streak+'일 연속 학습':'오늘의 첫 학습'}</div>
  <div class="orbit">${spark()}<svg class="arc" viewBox="0 0 240 240" aria-hidden="true">${rays}</svg>${art(done?'cheer':'laptop')}</div>
  <div class="dayPoints">오늘 달성도 <b>${p.score}</b><small>/ 100점</small></div></div>
- <div class="focus"><div class="pairTitle"><span>${Lessons.course?Lessons.courseSize+'개 시범 · 이 기기에 저장':done?'목표 달성':'오늘의 학습'}</span><small>오늘 발견 ${p.now.found}개</small></div>
+ <div class="focus"><div class="pairTitle"><span>${Lessons.course?Lessons.courseSize+'개 시범 · '+(link?.device?'기기 연결됨':'이 기기에 저장'):done?'목표 달성':'오늘의 학습'}</span><small>오늘 발견 ${p.now.found}개</small></div>
  <h1>${done?'두 언어 모두 마쳤어요':!p.target[l]?'문항을 준비하고 있어요':p.now[l]?names[l]+' '+(p.target[l]-p.now[l])+'문제 남았어요':names[l]+'부터 시작할까요?'}</h1>
  <div class="enProgress"><span>${names[l]}</span><strong>${p.now[l]} / ${p.target[l]}문항</strong></div>${meter(p.now[l],p.target[l])}
  ${startButton(l,label(l)+icon('next'),'mainBtn')+previous(l)+last(l)}

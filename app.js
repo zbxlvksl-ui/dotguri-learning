@@ -224,7 +224,7 @@ document.addEventListener('click',e=>{
     case 'course':
       pause();
       save();
-      location.assign(location.pathname+(Lessons.course?'':'?course=300'));
+      location.assign(location.pathname+(Lessons.course?'':'?course='+Lessons.courseSize));
       break;
     case 'settings': route('settings'); break;
     case 'close':
@@ -320,7 +320,7 @@ else initialize();
 async function initialize() {
   try {
     const endpoint=document.querySelector('meta[name="learning-api"]')?.content;
-    if (endpoint && !Lessons.course) link=await ConnectedStudy.open(endpoint);
+    if (endpoint) link=await ConnectedStudy.open(endpoint);
     if (link?.device) journal=link.journal();
     client=link?.device?link.repository():await LocalStudy.open();
     const stored=await client.restore();

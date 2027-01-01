@@ -16,7 +16,7 @@ function deviceMessage(value) {
 async function switchProfile() {
   locked=true;
   client.logout();
-  history.replaceState({view:'home',l:'en'},'',location.pathname);
+  history.replaceState({view:'home',l:'en'},'',location.pathname+(Lessons.course?location.search:''));
   location.reload();
 }
 async function deviceError(error) {
@@ -61,11 +61,15 @@ function deviceSettings() {
   const action=(name,title)=>btn('device-'+name,title,'mainBtn');
   const d=link.device;
   const controls=d ? '<h2>연결된 기기 · '+(d.role==='manager'?'관리':'학습')+' · '+esc(d.id.slice(0,8))+'</h2>'+
-    (d.role==='manager'?action('invite','일회용 코드 발급')+action('list','기기 관리'):'')+
+    (d.role==='manager'?action('invite','일회용 코드 발급')+(Lessons.course?'':action('inviteToday','Android 오늘 카드 연결'))+action('list','기기 관리'):'')+
     action('leave','이 기기 연결 해제') :
     '<h2>로컬 학습</h2><p class="muted">기존 진도에 연결해도 이 브라우저의 로컬 기록은 따로 남아요.</p>'+
     action('join','일회용 코드로 연결')+action('create','첫 기기에서 동기화 시작');
-  return controls+'<p id="deviceStatus" role="status"></p><div id="deviceList"></div>';
+  const course=Lessons.course?'<h2>영어·일본어 각 '+Lessons.courseSize+'개 시범 과정</h2>'+
+    '<p class="muted">기존 10개 과정과 연결·진도를 따로 관리해요. '+
+    (d?'해설까지 본 문제를 동기화해요. 입력 원문은 이 기기에만 남아요.':
+      '연결 전에는 이 기기에만 저장돼요. 첫 기기에서 기록 복사를 선택하면 기존 300개 과정의 풀이도 함께 동기화해요. 다른 기기에서는 이 과정에서 발급한 코드를 입력하세요.')+'</p>':'';
+  return course+controls+'<p id="deviceStatus" role="status"></p><div id="deviceList"></div>';
 }
 async function deviceAction(action,button) {
   if (!link || locked || deviceBusy) return;
@@ -76,13 +80,15 @@ async function deviceAction(action,button) {
       const code=create?null:prompt('관리 기기에서 발급한 일회용 코드를 입력해 주세요.')?.replace(/[ -]/g,'').toUpperCase();
       if (!create && !code) return;
       if (create && !confirm('새 동기화 공간을 만들까요? 기존 기기에 연결하려면 취소하고 코드를 입력해 주세요.')) return;
-      const copy=create && confirm('이 기기의 전송 가능한 학습 기록을 새 공간에 복사할까요? 이전 버전 기록과 입력 원문은 전송하지 않아요. 취소하면 빈 공간으로 시작해요.');
+      const copy=create && confirm(Lessons.course?'현재 시범 과정의 문제 순서와 풀이 결과를 새 공간에 복사할까요? 입력 원문은 전송하지 않아요. 로컬 기록은 유지되며 취소하면 빈 공간으로 시작해요.':'이 기기의 전송 가능한 학습 기록을 새 공간에 복사할까요? 이전 버전 기록과 입력 원문은 전송하지 않아요. 취소하면 빈 공간으로 시작해요.');
       await link.connect(code,copy?structuredClone(state):null);
       return switchProfile();
     }
-    if (action==='device-invite') {
-      const {code}=await link.request('invite');
-      alert('5분 동안 한 번만 사용해요. 본인 기기에만 입력해 주세요.\n'+code.match(/.{4}/g).join('-'));
+    if (action==='device-invite' || action==='device-inviteToday') {
+      const card=action==='device-inviteToday';
+      if (card && !confirm('돝구리 오늘 카드에서 학습 진도만 읽을 수 있게 할까요? 기존 미사용 코드는 만료돼요.')) return;
+      const {code}=await link.request(card?'inviteToday':'invite');
+      alert((card?'돝구리 오늘 카드에 입력해 주세요. ':'본인 기기에만 입력해 주세요. ')+'5분 동안 한 번만 사용해요.\n'+code.match(/.{4}/g).join('-'));
     } else if (action==='device-leave') {
       if (!confirm('이 기기를 연결 해제할까요? 미전송 기록은 동기화되지 않아요. 마지막 관리 기기는 다른 기기에 관리 권한을 먼저 주세요.')) return;
       await link.request('leave');
@@ -101,8 +107,9 @@ async function deviceAction(action,button) {
       for (const d of devices) {
         if (d.id===link.device.id) continue;
         const row=document.createElement('p');
-        row.textContent=d.id.slice(0,8)+' · '+(d.role==='manager'?'관리':'학습')+' · '+new Date(Number(d.created)).toLocaleDateString();
-        for (const name of d.role==='manager'?['revoke']:['promote','revoke']) {
+        const roles={manager:'관리',learner:'학습',today:'오늘 카드'};
+        row.textContent=d.id.slice(0,8)+' · '+roles[d.role]+' · '+new Date(Number(d.created)).toLocaleDateString();
+        for (const name of d.role==='learner'?['promote','revoke']:['revoke']) {
           const b=document.createElement('button');
           b.textContent=name==='promote'?'관리 권한 부여':'연결 해제';
           b.className='mainBtn';
