@@ -113,6 +113,17 @@ function show(view,l,sense='',entry={}) {
   if (view==='finish' && !state[l].history.length) view='home';
   if (view==='play' && !active()) view=state[l].history.length?'finish':'home';
   screen=view;
+  if (view==='play' && l==='ja') {
+    const q=question();
+    if (q.type==='blank' && !q.result && q.showChoices===undefined && !q.raw && !q.tries.length && !state.directJapanese) {
+      const options=Study.choices(q);
+      if (options.length===3) {
+        q.choices=options;
+        q.showChoices=true;
+        save();
+      }
+    }
+  }
   app.innerHTML=render();
   newAwards=[];
   document.title=({home:'학습',play:names[l]+' 풀이',finish:'학습 완료',collection:'도감',stats:'통계',detail:'단어 상세',awards:'수집 도장',settings:'설정'})[view]+' · 돝구리 어학';
@@ -157,6 +168,22 @@ function focusAnswer() {
 
 }
 let composing=false, compositionEnd=-Infinity, lastTap=-Infinity;
+function submitArrow() {
+  const input=$('#answer');
+  if (!input) return;
+  if (!composing) {
+    submit('submit');
+    return;
+  }
+  // Commit the IME text before reading the field, even on keyboards that omit compositionend on blur.
+  input.blur();
+  setTimeout(()=>{
+    if (input!==$('#answer')) return;
+    composing=false;
+    compositionEnd=performance.now();
+    submit('submit');
+  },0);
+}
 function submit(action,option) {
   if (screen!=='play' || question()?.result || composing) return;
   const q=question();
@@ -191,7 +218,7 @@ function typingEffect({target:input,data}) {
   input.after(spark);
 }
 app.addEventListener('change',e=>{
-  if (['motion','focus','furigana'].includes(e.target.id)) {
+  if (['motion','focus','furigana','directJapanese'].includes(e.target.id)) {
     if (e.target.id==='motion') {
       state.still=e.target.checked;
       document.body?.classList.toggle('still',state.still);
@@ -239,7 +266,10 @@ document.addEventListener('click',e=>{
   if (!button || button.disabled) return;
   if (app.inert) return;
   const action=button.dataset.action, l=button.dataset.lang || lang;
-  if (button.type==='submit' && (e.detail>1 || performance.now()-compositionEnd<70)) {e.preventDefault(); return;}
+  if (action==='submit-answer') {
+    if (e.detail<=1) submitArrow();
+    return;
+  }
   if (['hint','skip','next','start','today','resume','flag','choice','choices','core'].includes(action)) {
     if (performance.now()-lastTap<220 && e.detail>1) return;
     lastTap=performance.now();
@@ -381,5 +411,25 @@ if (!demo && ['http:','https:'].includes(location.protocol) && 'serviceWorker' i
   manifest.rel='manifest';
   manifest.href='manifest.webmanifest';
   document.head.append(manifest);
-  navigator.serviceWorker.register('./sw.js').catch(()=>warn('오프라인 화면을 준비하지 못했어요. 연결 후 다시 열어 주세요.'));
+  const workers=navigator.serviceWorker;
+  let controller=workers.controller;
+  let updateReady=false;
+  function refreshHome(){
+    if (!updateReady || !ready || locked || screen!=='home' || document.hidden) return;
+    updateReady=false;
+    location.reload();
+  }
+  workers.addEventListener('controllerchange',()=>{
+    // The initial offline install also claims the page. Only refresh on replacement.
+    updateReady=!!controller && controller!==workers.controller;
+    controller=workers.controller;
+    refreshHome();
+  });
+  const registration=workers.register('./sw.js',{updateViaCache:'none'});
+  registration.catch(()=>warn('오프라인 화면을 준비하지 못했어요. 연결 후 다시 열어 주세요.'));
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) return;
+    refreshHome();
+    registration.then(r=>r.update()).catch(()=>{});
+  });
 }
