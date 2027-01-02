@@ -202,6 +202,7 @@ const Progress = (() => {
   }
   function catalog(s,l,group,visibility) {
     const pool=[...new Map(Study.eligible(l).map(w=>[w.id,w])).values()];
+    if (l==='en' && Lessons.core) pool.push(...Lessons.core);
     const count=ws=>ws.filter(w=>s.found[w.id]).length;
     const filtered=pool.filter(w=>(!group || group===l+':category:'+w.category || group===l+':level:'+w.level) &&
       (visibility==='all' || Boolean(s.found[w.id])===(visibility==='found')));

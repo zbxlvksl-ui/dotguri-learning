@@ -120,6 +120,7 @@ function show(view,l,sense='',entry={}) {
     if (!question().result) feedback(question());
     resume();
     if (question().result) $('#next').focus({preventScroll:true});
+    else if (question().showChoices) $('[data-action=choice]').focus({preventScroll:true});
     else if (state.focus) focusAnswer();
     else $('.sentence').focus({preventScroll:true});
   } else {
@@ -135,13 +136,15 @@ function show(view,l,sense='',entry={}) {
   }
 }
 function feedback(q) {
-  $('#clue').textContent=q.help?'힌트 '+q.help+' / '+Study.config.hints.length+'　'+Study.hint(q):'';
-  $('[data-action=hint]').disabled=q.help>=Study.config.hints.length;
+  $('#clue').textContent=q.showChoices?'보기를 사용하면 힌트로 기록돼요.':q.help?'힌트 '+q.help+' / '+Study.config.hints.length+'　'+Study.hint(q):'';
+  if (!q.showChoices) {
+    $('[data-action=hint]').disabled=q.help>=Study.config.hints.length;
+    $('[data-action=hint]').innerHTML=icon('light')+(q.help===1?'다음 힌트':'힌트');
+    $('#answer').setAttribute('aria-invalid',String(!!q.feedback));
+  }
   const remaining=Study.config.attempts-q.tries.length;
   $('#feedback').textContent=q.feedback;
   $('#remaining').textContent=q.lastWrong && q.feedback?'남은 기회 '+remaining+'회':'';
-  $('[data-action=hint]').innerHTML=icon('light')+(q.help===1?'다음 힌트':'힌트');
-  $('#answer').setAttribute('aria-invalid',String(!!q.feedback));
   $('#report').innerHTML=q.lastWrong?reviewButton(q):'';
 }
 function reviewButton(q) {
@@ -154,12 +157,15 @@ function focusAnswer() {
 
 }
 let composing=false, compositionEnd=-Infinity, lastTap=-Infinity;
-function submit(action) {
-  if (screen!=='play' || !$('#answer') || composing) return;
+function submit(action,option) {
+  if (screen!=='play' || question()?.result || composing) return;
+  const q=question();
+  if (q.showChoices && action==='submit' && !option) return;
   pause();
   const at=Date.now();
-  const outcome=Progress.submit(state,lang,$('#answer').value,LearningEvents.day(at),action,at);
-
+  const draft=q.raw;
+  const outcome=Progress.submit(state,lang,option ?? $('#answer')?.value ?? draft,LearningEvents.day(at),action,at);
+  if (option && outcome==='retry') q.raw=draft;
   save();
   if (outcome==='explain') show('play',lang);
   else { feedback(question()); focusAnswer(); resume(); }
@@ -185,11 +191,11 @@ function typingEffect({target:input,data}) {
   input.after(spark);
 }
 app.addEventListener('change',e=>{
-  if (['motion','focus'].includes(e.target.id)) {
+  if (['motion','focus','furigana'].includes(e.target.id)) {
     if (e.target.id==='motion') {
       state.still=e.target.checked;
       document.body?.classList.toggle('still',state.still);
-    } else state.focus=e.target.checked;
+    } else state[e.target.id]=e.target.checked;
     save();
     return;
   }
@@ -234,7 +240,7 @@ document.addEventListener('click',e=>{
   if (app.inert) return;
   const action=button.dataset.action, l=button.dataset.lang || lang;
   if (button.type==='submit' && (e.detail>1 || performance.now()-compositionEnd<70)) {e.preventDefault(); return;}
-  if (['hint','skip','next','start','today','resume','flag'].includes(action)) {
+  if (['hint','skip','next','start','today','resume','flag','choice','choices','core'].includes(action)) {
     if (performance.now()-lastTap<220 && e.detail>1) return;
     lastTap=performance.now();
   }
@@ -246,6 +252,9 @@ document.addEventListener('click',e=>{
       location.assign(location.pathname+'?course='+(Lessons.course?10:Lessons.courseSize));
       break;
     case 'settings': route('settings'); break;
+    case 'core':
+      if (Study.startCore(state.en,today())) route('play','en');
+      break;
     case 'close':
       if (origin && history.back) history.back();
       else restoreView(origin || {view:'home',l:lang});
@@ -262,6 +271,25 @@ document.addEventListener('click',e=>{
       }
       break;
     }
+    case 'choices': {
+      if (screen!=='play' || composing || question().result) break;
+      const q=question();
+      q.choices ??= Study.choices(q);
+      if (!q.choices.length) {
+        delete q.choices;
+        q.feedback='이 문항은 직접 입력해 주세요.';
+        feedback(q);
+        break;
+      }
+      q.showChoices=!q.showChoices;
+      save();
+      show('play',lang);
+      if (!q.showChoices) focusAnswer();
+      break;
+    }
+    case 'choice':
+      if (screen==='play' && question()?.showChoices) submit('submit',question().choices[button.dataset.index]);
+      break;
     case 'hint':
       if (composing || !$('#answer')) break;
       Study.giveHint(question()); feedback(question()); save(); focusAnswer(); break;

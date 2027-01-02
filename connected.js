@@ -45,6 +45,22 @@ const ConnectedStudy=(()=>{
         else s.paused.push(a);
       }
       if (!s.active) s.active=s.paused.pop() || null;
+      // The server catalog contains only the original course. Keep local practice on this device.
+      if (lang==='en' && Lessons.core?.length) {
+        const local=Study.sessions(old).filter(h=>h.localOnly);
+        for (const h of local) {
+          if (h===old.active) {
+            if (s.active) s.paused.push(s.active);
+            s.active=h;
+          } else if (h.questions) s.paused.push(h);
+          else s.history.push(h);
+        }
+        for (const w of Lessons.core) {
+          if (old.found[w.id]) s.found[w.id]=old.found[w.id];
+          if (old.memory[w.sense]) s.memory[w.sense]=old.memory[w.sense];
+        }
+        if (local.length) s.history.sort((a,b)=>a.results.at(-1)?.at-b.results.at(-1)?.at);
+      }
     }
     result.stamps={...view.state.stamps,...previous.stamps};
     return result;
@@ -81,14 +97,19 @@ const ConnectedStudy=(()=>{
         if (Lessons.course) {
           clean.focus=snapshot.focus;
           clean.still=snapshot.still;
+          clean.furigana=snapshot.furigana;
           clean.picks=snapshot.picks;
           clean.stamps=snapshot.stamps;
         }
         for (const lang of ['en','ja']) {
           const s=snapshot[lang];
-          clean[lang].history=s.history.filter(h=>h.plan);
-          clean[lang].paused=(s.paused || []).filter(h=>h.plan);
-          if (s.active?.plan) clean[lang].active=s.active;
+          clean[lang].history=s.history.filter(h=>h.plan || h.localOnly);
+          clean[lang].paused=(s.paused || []).filter(h=>h.plan || h.localOnly);
+          if (s.active?.plan || s.active?.localOnly) clean[lang].active=s.active;
+        }
+        for (const w of Lessons.core || []) {
+          if (snapshot.en.found[w.id]) clean.en.found[w.id]=snapshot.en.found[w.id];
+          if (snapshot.en.memory[w.sense]) clean.en.memory[w.sense]=snapshot.en.memory[w.sense];
         }
         clean.serial=1;
         const repo=LearningRepository.client(store,{owner:next.id});

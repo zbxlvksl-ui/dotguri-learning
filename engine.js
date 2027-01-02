@@ -7,8 +7,10 @@ const Study = (() => {
     otherWords:['ran','rain','run','worth','worse','north','forth','mouth','earth',
       'rule','put','out','of','rules','wait','weight','word','world','work','works','track','trick']
   };
-  const words = new Map(Lessons.words.map(w => [w.sense,w]));
-  const examples = new Map(Lessons.words.flatMap(w => w.examples.map(e => [e.id,e])));
+  const vocabulary=[...Lessons.words,...(Lessons.core || [])];
+  const words = new Map(vocabulary.map(w => [w.sense,w]));
+  const examples = new Map(vocabulary.flatMap(w => w.examples.map(e => [e.id,e])));
+  const priority=new Set(Lessons.priority);
   const fresh = () => ({memory:{}, found:{}, history:[], active:null});
   const initial = () => ({version:1, en:fresh(), ja:fresh(), focus:true});
   const day = (date = new Date()) => new Date(date.getTime() + 9*3600000).toISOString().slice(0,10);
@@ -72,7 +74,8 @@ const Study = (() => {
     }
     return {kind:'wrong',message:meaning?'이 문장에서 쓰인 뜻을 다시 적어 보세요.':'문맥에 맞는 표현을 다시 떠올려 보세요.'};
   }
-  const wordsByForm = new Set(Lessons.words.flatMap(w=>[w.base,...w.examples.flatMap(e=>e.targets)]).map(x=>normalize(x,'en')));
+  const wordsByForm = new Set(vocabulary.filter(w=>w.lang==='en').flatMap(w=>
+    [w.base,...w.examples.flatMap(e=>[...e.targets,...Object.keys(e.alternatives || {})])]).map(x=>normalize(x,'en')));
   function safeEdit(target,input) {
     const a=target.split(' '), b=input.split(' ');
     return a.length===b.length && b.every((v,i)=>v===a[i] ||
@@ -144,7 +147,8 @@ const Study = (() => {
       [unseen[i],unseen[j]]=[unseen[j],unseen[i]];
     }
     // 안정 정렬로 목표 난이도부터 채우고, 거리가 같은 후보끼리만 섞인 순서를 유지한다.
-    unseen.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level));
+    unseen.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level) ||
+      Number(priority.has(b.id))-Number(priority.has(a.id)));
     const hard=due.filter(w=>weak(mem(w))), review=due.filter(w=>!weak(mem(w)));
     const picked=new Set();
     function take(list,count) {
@@ -181,11 +185,65 @@ const Study = (() => {
     const questions=word?[practice(s,word)]:plan(s,lang,today,extra,owner);
     if (!questions.length) return null;
     s.active={start:today,extra,questions,index:0,results:[],ms:0};
+    if (word && Lessons.core?.includes(word)) s.active.localOnly=true;
+    return s.active;
+  }
+  function startCore(s,today) {
+    if (s.active || !Lessons.core?.length) return null;
+    const seen=lastSeen(s);
+    const questions=Lessons.core.map(w=>makeQuestion(w,'blank',w.level,seen));
+    s.active={start:today,extra:true,localOnly:true,questions,index:0,results:[],ms:0};
     return s.active;
   }
   const current=s=>s.active.questions[s.active.index];
   function giveHint(q) {
     if (!q.result) q.help=Math.min(config.hints.length,q.help+1);
+  }
+  // Rare inflections have few peers in the course, so use matching forms explicitly.
+  const rareChoices={
+    開けて:['しめて','おして'],近い:['とおい','ひろい'],近かった:['とおかった','ひろかった'],
+    返します:['かります','かします'],
+    休みましょう:['あそびましょう','あつまりましょう'],忘れないで:['かえないで','きめないで'],
+    急ぎません:['もどりません','かえりません'],遅れないで:['やすまないで','わすれないで'],
+    手伝いましょう:['おしえましょう','つくりましょう'],届かない:['みえない','きえない'],
+    安くない:['たかくない','ひくくない'],間に合わない:['しゅっぱつしない','とうちゃくしない'],
+    尋ねても:['かいても','よんでも'],出発しよう:['うんどうしよう','べんきょうしよう'],
+    分かりません:['えらびません','おしえません'],申し込んで:['ていしゅつして','かくにんして'],
+    負けない:['たたかわない','やすまない']
+  };
+  const kana=e=>e.targets.find(t=>/^[ぁ-ゖー]+$/u.test(t));
+  function form(w,e) {
+    if (w.pos==='명사') return /^(する|した|して|できる|します)/u.test(e.sentence.slice(e.end))?'action':'noun';
+    if (w.base===e.targets[0]) return 'base';
+    return kana(e)?.match(/(ました|ます|ません|ましょう|ないで|ない|かった|たい|う|ても|て|で|た|だ)$/u)?.[0] || 'other';
+  }
+  function choices(q) {
+    const {w,e}=item(q);
+    const right=kana(e);
+    if (w.lang!=='ja' || q.type!=='blank' || !right) return [];
+    const blocked=new Set([...e.targets,...Object.keys(e.alternatives || {}),...Object.keys(e.errors || {})]);
+    const meaningsHere=new Set([...w.meanings,...meanings(w,e)].map(t=>normalize(t,'ko')));
+    const candidates=new Map();
+    const shape=form(w,e);
+    for (const other of eligible('ja')) {
+      if (other.id===w.id || other.pos!==w.pos || other.meanings.some(t=>meaningsHere.has(normalize(t,'ko')))) continue;
+      for (const ex of other.examples) {
+        const text=kana(ex);
+        if (!text || blocked.has(text) || blocked.has(ex.targets[0]) || e.sentence.includes(ex.targets[0]) ||
+            e.sentence.includes(text) || form(other,ex)!==shape) continue;
+        const distance=Math.abs(text.length-right.length)+Math.abs(ex.targets[0].length-e.targets[0].length);
+        const rank=distance*4+Math.abs(w.level-other.level)+Number(w.category!==other.category);
+        if (rank<(candidates.get(text) ?? Infinity)) candidates.set(text,rank);
+      }
+    }
+    const options=rareChoices[e.targets[0]] || [...candidates].sort((a,b)=>a[1]-b[1]).slice(0,2).map(([text])=>text);
+    if (options.length<2) return [];
+    const result=[right,...options];
+    for (let i=result.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [result[i],result[j]]=[result[j],result[i]];
+    }
+    return result;
   }
   function schedule(prev,r) {
     const m=prev || {stage:0,outcomes:[],recall:0,recognition:0,help:0};
@@ -220,7 +278,7 @@ const Study = (() => {
     if (verdict.kind==='empty') return 'empty';
     if (verdict.kind==='typo') {q.corrected=true; return 'typo';}
     const ok=['target','alternative'].includes(verdict.kind);
-    const helped=q.help>0;
+    const helped=q.help>0 || !!q.choices;
     if (!pending) q.tries.push({raw,kind:verdict.kind});
     if (!ok && !pending && !skip && q.tries.length<config.attempts) {
       q.lastWrong=raw;
@@ -257,6 +315,7 @@ const Study = (() => {
     if (!a || !current(s).result) return false;
     if (a.index+1<a.questions.length) {a.index++; return false;}
     s.history.push({plan:a.plan,start:a.start,day:today,goal:a.goal,extra:a.extra,results:a.results,ms:a.ms,awards:a.awards || []});
+    if (a.localOnly) s.history.at(-1).localOnly=true;
     s.active=null;
     return true;
   }
@@ -279,5 +338,5 @@ const Study = (() => {
       a.questions.every(q=>valid(q) && Array.isArray(q.tries) && typeof q.raw==='string') &&
       a.results.length===a.index+Number(!!a.questions[a.index].result) && a.results.every(valid);
   }
-  return {meanings,sessions,eligible,practice,goal,rows,validProgress,config,words,examples,initial,day,later,item,normalize,judge,hint,plan,start,current,giveHint,schedule,answer,flag,advance,stats,weak};
+  return {meanings,sessions,eligible,practice,goal,rows,validProgress,config,words,examples,initial,day,later,item,normalize,judge,hint,plan,start,startCore,current,giveHint,choices,schedule,answer,flag,advance,stats,weak};
 })();

@@ -102,7 +102,7 @@ const LearningEvents = (() => {
   }
   // 기존 회차는 로컬 스냅샷으로만 보관한다. 누락된 시각과 문항 순서를 만들지 않는다.
   function attach(a,lang,at=Date.now()) {
-    if (!a || a.plan || a.legacy) return;
+    if (!a || a.plan || a.legacy || a.localOnly) return;
     a.plan={kind:'plan',id:crypto.randomUUID(),at,lang,version:Lessons.version,
       extra:a.extra,questions:a.questions.map(question)};
     a.start=day(at);

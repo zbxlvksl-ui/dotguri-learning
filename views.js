@@ -64,6 +64,7 @@ function home(){
  <div class="enProgress"><span>${names[l]}</span><strong>${p.now[l]} / ${p.target[l]}문항</strong></div>${meter(p.now[l],p.target[l])}
  ${startButton(l,label(l)+icon('next'),'mainBtn')+previous(l)+last(l)}
  ${startButton(other,`<span><b class="miniFlag">${other==='ja'?'あ':'A'}</b>${label(other)}</span><span><small>${p.now[other]} / ${p.target[other]}문항</small>${icon('right')}</span>`,'actionTwo')+previous(other)+last(other)}
+ ${Lessons.core?.length && !state.en.active?btn('core','영어 핵심 동사 6개 연습 · 이 기기에 저장'+icon('right'),'actionTwo'):''}
  ${course}${pick()||'<div class="row small"><span>'+formatted+'</span><span>'+languages.filter(p.complete).length+' / 2 완료</span></div>'}</div></main>${nav()}`
 }
 function blanks(target,lang){
@@ -75,27 +76,45 @@ function blanks(target,lang){
  }).join('')
  return parts.length===1?lines:`<span class="phrase-blanks">${lines}</span>`
 }
+function furigana(text,reading){
+ if(!state.furigana || !reading) return text
+ const parts=text.split(/([\p{Script=Han}々]+)/u)
+ // Match kana outside the kanji runs to keep okurigana out of the ruby.
+ const pattern=parts.map((part,i)=>i%2?'(.+?)':part.replace(/[ァ-ヶ]/gu,c=>String.fromCharCode(c.charCodeAt(0)-96))).join('')
+ const match=reading.match(new RegExp('^'+pattern+'$','u'))
+ if(!match) return text
+ return parts.map((part,i)=>i%2?`<ruby>${part}<rt>${match[(i+1)/2]}</rt></ruby>`:part).join('')
+}
+const wordLabel=w=>w.lang==='ja'?furigana(w.base,w.reading):w.base
+const plainReading=w=>state.furigana && w.lang==='ja'?'':w.reading
 function sentence(e,show=true){
  const target=e.targets[0]
- const answer=show?`<mark>${target}</mark>`:blanks(target,e.sense.slice(0,2))
+ const language=e.sense.slice(0,2)
+ const reading=language==='ja' && show?e.targets.find(t=>/^[ぁ-ゖー]+$/u.test(t)):''
+ const answer=show?`<mark>${furigana(target,reading)}</mark>`:blanks(target,language)
  return e.sentence.slice(0,e.start)+answer+e.sentence.slice(e.end)
 }
 function play(){
  const a=active(),q=question(),{w,e}=Study.item(q),r=q.result,meaning=q.type==='meaning',total=a.questions.length
  const title=meaning?'뜻 맞히기':'빈칸 채우기'
  const report=q.lastWrong?reviewButton(q):''
- const field=`<form id="form" class="entry"><div class="tools">${btn('hint',icon('light')+'힌트','hint')+btn('skip','모르겠어요')}</div>
- <div class="field"><input id="answer" lang="${meaning?'ko':lang}" maxlength="150" aria-label="답 입력" aria-describedby="feedback clue remaining" placeholder="${meaning?'한국어 뜻':names[lang]+' 표현'}을 입력하세요" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(q.raw)}">
- <button type="submit" class="submit" aria-label="제출하기">${icon('next')}</button></div></form>`
+ const choiceToggle=lang==='ja' && !meaning?btn('choices',q.showChoices?'직접 입력':'보기로 풀기','hint'):''
+ const choices=q.showChoices?`<div class="choices">${q.choices.map((text,i)=>
+   `<button type="button" data-action="choice" data-index="${i}" lang="ja">${esc(text)}</button>`).join('')}</div>`:''
+ const field=`<form id="form" class="entry"><div class="tools">${(q.showChoices?'':btn('hint',icon('light')+'힌트','hint'))+choiceToggle+btn('skip','모르겠어요')}</div>
+ ${choices}
+ ${q.showChoices?'':`
+ <div class="field"><input id="answer" lang="${meaning?'ko':lang}" maxlength="150" aria-label="답 입력" aria-describedby="feedback clue remaining" placeholder="${meaning?'한국어 뜻을 입력하세요':lang==='ja'?'히라가나만 입력해도 돼요':'영어 표현을 입력하세요'}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(q.raw)}">
+ <button type="submit" class="submit" aria-label="제출하기">${icon('next')}</button></div>`}</form>`
  const status=r?.pending?'검토 대기 · 정답률에서 제외':r?.kind==='alternative'?'다른 표현도 맞아요':r?.clean?'정답이에요':r?.ok?r.retries?'다시 맞혔어요':'힌트로 맞혔어요':r?.kind==='skip'?'표현을 확인해요':'정답을 확인해요'
  const review=r?`<div class="review" role="status"><div class="eyebrow">${r.ok?icon('check'):icon('book')} ${status}</div>
- <strong lang="${lang}">${w.base}</strong> ${w.reading} · ${esc(Study.meanings(w,e)[0])}
+ <strong lang="${lang}">${wordLabel(w)}</strong> ${plainReading(w)} · ${esc(Study.meanings(w,e)[0])}
  <p>${['alternative','pending','form'].includes(r.kind) || (r.kind==='wrong' && Object.values(e.errors).includes(q.feedback))?esc(q.feedback):e.note}</p>${q.raw?'<p>내 답 · '+esc(q.raw)+'</p>':''}
  ${r.reunion&&!r.pending?`<div class="reunion"><b class="gold">${icon('star')} 기억의 재회</b><p>${esc(r.reunion)}</p></div>`:''}
  ${report+btn('next',(a.index+1===total?'결과 보기':'다음 문제')+icon('next'),'mainBtn').replace('<button','<button id="next"')}</div>`:''
  return `<main class="quiz"><div class="qhead">${btn('home',icon('back'),'','학습 메인으로')+meter(a.results.length,total,true)}<strong>${a.index+1} <span>/ ${total}</span></strong></div>
  <div class="work"><div class="prompt"><div class="qtop"><b>${names[lang]} · ${a.start!==today()?esc(a.start || '이전')+' · ':''}${a.extra?'추가 · ':''}${title}</b><span>${meaning&&!r?e.scene.split(' · ')[0]:e.scene}</span></div>
- <div tabindex="-1" class="sentence ${lang}" lang="${lang}">${meaning&&!r?w.base:sentence(e,!!r)}</div>
+ <div tabindex="-1" class="sentence ${lang}" lang="${lang}">${meaning&&!r?wordLabel(w):sentence(e,!!r)}</div>
  <p class="context" lang="${meaning&&!r?lang:'ko'}">${meaning&&!r?sentence(e):e.translation}</p>
  ${r?'':`<div role="status"><p class="aux" id="clue"></p><p class="warn" id="feedback"></p><small class="warn" id="remaining"></small><div id="report"></div></div>`}</div>${review||field}</div></main>`
 }
@@ -107,9 +126,9 @@ function pick(){
  if(!x)return ''
  const e=Study.examples.get(x.example),w=Study.words.get(e?.sense)
  if(!w||!state[w.lang].found[w.id])return ''
- return `<section class="pick"><div class="gold">${icon('star')} 오늘의 단어</div><h2>${w.base} <small class="muted">${esc(Study.meanings(w,e)[0])}</small></h2><p>${esc(x.why)}</p>${example(e)+btn('word:'+w.sense,'도감 상세 보기'+icon('next'),'link')}</section>`
+ return `<section class="pick"><div class="gold">${icon('star')} 오늘의 단어</div><h2>${wordLabel(w)} <small class="muted">${esc(Study.meanings(w,e)[0])}</small></h2><p>${esc(x.why)}</p>${example(e)+btn('word:'+w.sense,'도감 상세 보기'+icon('next'),'link')}</section>`
 }
-const token=w=>btn('word:'+w.sense,w.base,'token')
+const token=w=>btn('word:'+w.sense,wordLabel(w),'token')
 const duration=ms=>Math.floor(ms/60000)+'분 '+Math.floor(ms/1000)%60+'초'
 function metrics(rows){
  const m=Study.stats(rows)
@@ -144,7 +163,7 @@ function collection(){
  ${btn('awards',icon('star')+' 수집 도장 · '+Object.keys(state.stamps||{}).length+'개 '+icon('right'),'link')}</section>
  <section>${tabs()}<div class="filters"><select id="group" aria-label="분류">${option('','전체 분류',group)+groups.map(g=>option(g.id,Progress.label(g)+' · '+[...g.ids].filter(id=>s.found[id]).length+'/'+g.ids.size,group)).join('')}</select><select id="visibility" aria-label="상태">${['전체','발견','미발견'].map((v,i)=>option(['all','found','hidden'][i],v,visibility)).join('')}</select></div>
  <input type="search" id="search" class="search" aria-label="발견한 표현 검색" placeholder="발견한 표현, 읽기 또는 뜻 검색" value=""><p class="muted" id="matches" role="status">${filtered.length?filtered.length+'개':'조건에 맞는 표현이 없어요.'}</p>
- ${filtered.map(w=>s.found[w.id]?btn('word:'+w.sense,`<span><strong lang="${lang}">${w.base}</strong><small>${w.reading} ${w.meanings[0]} · 만난 예문 ${examples.get(w.sense)?.size || 0}개</small></span>${icon('right')}`,'listrow'):`<div class="listrow muted"><span>미발견<small>${w.category} · 난이도 ${w.level}</small></span>${icon('book')}</div>`).join('')}</section></div>`
+ ${filtered.map(w=>s.found[w.id]?btn('word:'+w.sense,`<span><strong lang="${lang}">${wordLabel(w)}</strong><small>${plainReading(w)} ${w.meanings[0]} · 만난 예문 ${examples.get(w.sense)?.size || 0}개</small></span>${icon('right')}`,'listrow'):`<div class="listrow muted"><span>미발견<small>${w.category} · 난이도 ${w.level}</small></span>${icon('book')}</div>`).join('')}</section></div>`
 }
 function historyResult(r) {
  const result=r.pending?'검토 대기':r.kind==='alternative'?'대체 정답':r.clean?'첫 정답':
@@ -155,7 +174,7 @@ function detail(){
  const sense=selectedSense,date=today()
  const w=Study.words.get(sense),s=state[w.lang],{seen,examples,m}=Progress.wordHistory(s,w,Study.rows(s))
  return back('단어 상세')+`<div class="split"><section><span class="eyebrow">${names[w.lang]} · ${w.category} · 난이도 ${w.level}</span>
- <h1 lang="${w.lang}">${w.base}</h1><p class="muted">${w.reading} ${w.pos}</p><p>${w.meanings.join(' / ')}</p>
+ <h1 lang="${w.lang}">${wordLabel(w)}</h1><p class="muted">${plainReading(w)} ${w.pos}</p><p>${w.meanings.join(' / ')}</p>
  ${line('첫 발견',esc(s.found[w.id]))+line('회상 단계',esc(m.stage)+'단계'+(Study.weak(m)?' · 취약':''))+line('복습 예정',esc(m.due))}
  ${s.active || s.paused?.length?btn(s.active?'start:'+w.lang:'resume:0','진행 중인 학습 이어서 풀기','mainBtn')+'<p class="muted">학습을 마치면 이 단어만 다시 풀 수 있어요.</p>':btn('practice:'+sense,'다시 풀기'+icon('next'),'mainBtn')}</section>
  <section><h2>만난 예문 ${examples.length}개</h2>${examples.map((id,i)=>{
@@ -224,6 +243,7 @@ function settings() {
   return back('설정')+`<h1>학습 설정</h1>
     <label class="line">문제를 열면 입력창에 바로 포커스<input class="toggle" type="checkbox" id="focus" ${state.focus?'checked':''}></label>
     <label class="line">모션 줄이기<input class="toggle" type="checkbox" id="motion" ${state.still?'checked':''}></label>
+    <label class="line">일본어 학습 단어에 히라가나 표시<input class="toggle" type="checkbox" id="furigana" ${state.furigana?'checked':''}></label>
     <h2>오늘의 기본 목표</h2>${line('영어 · 일본어',goals.en===goals.ja?'각 '+goals.en+'문항':goals.en+' · '+goals.ja+'문항')+line('하루 기준','한국 시간 · 시작일')}
     <p class="muted">검수용 문항으로 구성했어요. 언어마다 최대 50점이고, 추가 학습은 점수에 더하지 않아요.</p>
     ${link && !locked ? deviceSettings() : `<h2>계정 미연결 · 로컬 학습</h2><p class="muted">${locked?'이 탭에서만 연습해요. 기록을 저장하지 않아요.':'답안과 검토 후보는 이 브라우저에만 저장돼요. 같은 주소를 열어 이어서 풀어 주세요.'}</p>`}
