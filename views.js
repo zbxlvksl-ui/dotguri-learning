@@ -105,7 +105,7 @@ function play(){
  ${choices}
  ${q.showChoices?'':`
  <div class="field"><input id="answer" lang="${meaning?'ko':lang}" maxlength="150" aria-label="답 입력" aria-describedby="feedback clue remaining" placeholder="${meaning?'한국어 뜻을 입력하세요':lang==='ja'?'히라가나만 입력해도 돼요':'영어 표현을 입력하세요'}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(q.raw)}">
- <button type="submit" class="submit" aria-label="제출하기">${icon('next')}</button></div>`}</form>`
+ <button type="button" data-action="submit-answer" class="submit" aria-label="제출하기">${icon('next')}</button></div>`}</form>`
  const status=r?.pending?'검토 대기 · 정답률에서 제외':r?.kind==='alternative'?'다른 표현도 맞아요':r?.clean?'정답이에요':r?.ok?r.retries?'다시 맞혔어요':'힌트로 맞혔어요':r?.kind==='skip'?'표현을 확인해요':'정답을 확인해요'
  const review=r?`<div class="review" role="status"><div class="eyebrow">${r.ok?icon('check'):icon('book')} ${status}</div>
  <strong lang="${lang}">${wordLabel(w)}</strong> ${plainReading(w)} · ${esc(Study.meanings(w,e)[0])}
@@ -244,6 +244,7 @@ function settings() {
     <label class="line">문제를 열면 입력창에 바로 포커스<input class="toggle" type="checkbox" id="focus" ${state.focus?'checked':''}></label>
     <label class="line">모션 줄이기<input class="toggle" type="checkbox" id="motion" ${state.still?'checked':''}></label>
     <label class="line">일본어 학습 단어에 히라가나 표시<input class="toggle" type="checkbox" id="furigana" ${state.furigana?'checked':''}></label>
+    <label class="line">일본어 빈칸은 직접 입력부터<input class="toggle" type="checkbox" id="directJapanese" ${state.directJapanese?'checked':''}></label>
     <h2>오늘의 기본 목표</h2>${line('영어 · 일본어',goals.en===goals.ja?'각 '+goals.en+'문항':goals.en+' · '+goals.ja+'문항')+line('하루 기준','한국 시간 · 시작일')}
     <p class="muted">검수용 문항으로 구성했어요. 언어마다 최대 50점이고, 추가 학습은 점수에 더하지 않아요.</p>
     ${link && !locked ? deviceSettings() : `<h2>계정 미연결 · 로컬 학습</h2><p class="muted">${locked?'이 탭에서만 연습해요. 기록을 저장하지 않아요.':'답안과 검토 후보는 이 브라우저에만 저장돼요. 같은 주소를 열어 이어서 풀어 주세요.'}</p>`}
