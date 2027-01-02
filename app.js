@@ -30,10 +30,16 @@ function boot(stored,failed=false) {
     locked=true;
     warn('기존 저장본을 확인하지 못했어요. 덮어쓰지 않고 이 탭에서만 연습해요. 새로고침으로 다시 시도해 주세요.');
   }
+  // Apply the new default once, including devices that saved the old off setting.
+  const applyReadingDefault=!state.furiganaDefaultApplied;
+  if (applyReadingDefault) {
+    state.furigana=true;
+    state.furiganaDefaultApplied=true;
+  }
   Progress.collect(state,today());
   document.body?.classList.toggle('still',!!state.still);
   ready=true;
-  if (client && (!stored || state.serial>stored.serial)) save();
+  if (client && (applyReadingDefault || !stored || state.serial>stored.serial)) save();
   if (!demo && !locked && !client) warn('IndexedDB를 사용할 수 없어 이 브라우저의 임시 저장본만 사용해요.');
   const entry=(!demo && history.state) || {view:'home',l:'en'};
   try { history.replaceState(entry,'',location.href); } catch { /* file: */ }

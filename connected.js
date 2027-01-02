@@ -98,6 +98,7 @@ const ConnectedStudy=(()=>{
           clean.focus=snapshot.focus;
           clean.still=snapshot.still;
           clean.furigana=snapshot.furigana;
+          clean.furiganaDefaultApplied=snapshot.furiganaDefaultApplied;
           clean.directJapanese=snapshot.directJapanese;
           clean.picks=snapshot.picks;
           clean.stamps=snapshot.stamps;
