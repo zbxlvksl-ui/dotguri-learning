@@ -1,9 +1,17 @@
-const cacheName='dotguri-learning-pilot-1-course-1000-shell-14';
+const cacheName='dotguri-learning-pilot-1-course-1000-shell-16';
 const shell=['./','index.html','manifest.webmanifest','style.css','app.js','views.js',
   'content.js','engine.js','progress.js','sample.js','events.js','repository.js',
   'local.js','connected.js','devices.js',...['cheer','memo','drawer','laptop'].map(k=>'dot_'+k+'.png')];
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)));
+  event.waitUntil((async()=>{
+    const cache=await caches.open(cacheName);
+    // A failed download must leave the previous offline version active.
+    await cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil(self.clients.claim());
 });
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
